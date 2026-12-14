@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meteor Scanner</title>
+<style>
+:root{--bg:#0d1322;--panel:#16203a;--line:#2a3a5f;--tx:#e6ebf7;--mut:#8fa0c4;--ac:#ffb454}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:980px;padding:20px;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+h1{font:600 28px/1.2 Georgia,serif;margin:0 0 4px}
+h2{font:600 18px/1.3 Georgia,serif;margin:0 0 10px}
+p{margin:0 0 10px;color:var(--mut)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
+.drop{display:block;border:2px dashed var(--line);border-radius:8px;padding:22px;text-align:center;cursor:pointer;color:var(--mut)}
+.drop.over,.drop:hover{border-color:var(--ac);color:var(--tx)}
+.drop input{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+input[type=time],input[type=number],select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+input[type=range]{width:100%;accent-color:var(--ac)}
+button{background:var(--ac);color:#1a1200;border:0;border-radius:6px;padding:10px 18px;font:600 15px system-ui;cursor:pointer}
+button.alt{background:transparent;color:var(--tx);border:1px solid var(--line)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,.drop:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+progress{width:100%;height:10px;accent-color:var(--ac)}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.card img{width:100%;display:block}
+.card div{padding:10px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.card b{font-size:17px;color:var(--ac)}
+.card span{color:var(--mut)}
+video{width:100%;border-radius:8px;background:#000}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>Meteor Scanner</h1>
+<p>Finds bright, short streaks in Wyze camera clips. Everything runs in your browser; no video is uploaded anywhere. Use Chrome, Edge or Safari.</p>
+
+<section>
+<h2>1. Choose your clips</h2>
+<label class="drop" id="drop">
+<input type="file" id="pick" webkitdirectory multiple>
+<span id="dropmsg">Click to choose the folder with your clips, or drop it here. Wyze folders look like record/20261214/04/26.mp4</span>
+</label>
+</section>
+
+<section>
+<h2>2. Settings</h2>
+<div class="grid">
+<label class="f">Scan from<input type="time" id="from" value="03:30"></label>
+<label class="f">Through<input type="time" id="to" value="04:30"></label>
+<label class="f">Sensitivity threshold: <span id="thrv">30</span>
+<input type="range" id="thr" min="12" max="70" value="30"><small>Lower finds fainter streaks but adds false hits.</small></label>
+<label class="f">Minimum streak length (px)<input type="number" id="len" value="10" min="3" max="200"></label>
+<label class="f">Longest event to keep (seconds)<input type="number" id="dur" value="1.5" min="0.2" max="10" step="0.1"></label>
+<label class="f">Scan speed
+<select id="spd"><option value="1">1x (slowest, safest)</option><option value="2">2x</option><option value="4" selected>4x</option><option value="8">8x (may miss short meteors)</option></select></label>
+</div>
+<label class="chk" style="margin-top:12px"><input type="checkbox" id="ign" checked> Ignore the four corners (timestamp and logo overlays)</label>
+<p style="margin-top:10px">Tip: run it once on just the minute you know has a meteor (for example 04:26 through 04:26) to check that it gets found, then adjust sensitivity.</p>
+<div class="row">
+<button id="go" disabled>Scan clips</button>
+<button id="stop" class="alt" disabled>Stop</button>
+</div>
+<div class="row" style="flex-direction:column;align-items:stretch">
+<progress id="prog" value="0" max="1"></progress>
+<span id="stat" style="color:var(--mut);font-size:14px">Waiting for a folder.</span>
+</div>
+</section>
+
+<section id="pwrap" hidden>
+<h2>Review</h2>
+<p id="pcap"></p>
+<video id="pv" controls></video>
+</section>
+
+<section>
+<h2>3. Candidates</h2>
+<div class="row" style="margin:0 0 12px"><button id="csv" class="alt" disabled>Download CSV</button><span id="count" style="color:var(--mut);font-size:14px"></span></div>
+<div id="cards"></div>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+const W=480,H=270,N=W*H;
+const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+const cx=cv.getContext('2d',{willReadFrequently:true});
+const tc=document.createElement('canvas');tc.width=W;tc.height=H;
+const gr=new Float32Array(N),m=new Uint8Array(N),ign=new Uint8Array(N);
+let bg=null,clips=[],cands=[],ignored=0,stopFlag=false;
+
+const pad=n=>String(n).padStart(2,'0');
+function fmt(s){s=Math.floor(s*10)/10;const h=Math.floor(s/3600),mi=Math.floor(s%3600/60),se=s%60;return pad(h)+':'+pad(mi)+':'+(se<10?'0':'')+se.toFixed(1)}
+
+function parse(f){
+  const p=(f.webkitRelativePath||f.name).split('/');
+  const mm=p[p.length-1].match(/^(\d{2})\.mp4$/i);
+  let date=null;
+  for(const s of p)if(/^\d{8}$/.test(s))date=s;
+  let t=null;
+  if(mm&&date&&p.length>=2&&/^\d{2}$/.test(p[p.length-2]))t=Number(p[p.length-2])*3600+Number(mm[1])*60;
+  return{f,date,t,path:p.join('/')};
+}
+
+function load(list){
+  clips=[...list].filter(f=>/\.mp4$/i.test(f.name)).map(parse);
+  clips.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.t??0)-(b.t??0)||a.path.localeCompare(b.path));
+  const timed=clips.length>0&&clips.every(c=>c.t!==null);
+  let msg=clips.length+' clips found.';
+  if(!clips.length)msg='No .mp4 files found in that selection.';
+  else if(timed){const d=clips[0].date;msg+=' '+d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)+', '+fmt(clips[0].t).slice(0,5)+' to '+fmt(clips[clips.length-1].t).slice(0,5)+'.'}
+  else msg+=' Could not read times from the folder names, so all clips will be scanned in name order.';
+  $('dropmsg').textContent=msg;
+  $('from').disabled=$('to').disabled=!timed;
+  $('go').disabled=!clips.length;
+  $('stat').textContent=clips.length?'Ready.':'Waiting for a folder.';
+}
+
+function pick(){
+  if(!clips.every(c=>c.t!==null))return clips;
+  const [fh,fm]=$('from').value.split(':').map(Number),[th,tm]=$('to').value.split(':').map(Number);
+  const a=fh*3600+fm*60,b=th*3600+tm*60;
+  return clips.filter(c=>c.t>=a&&c.t<=b);
+}
+
+function buildIgnore(){
+  ign.fill(0);
+  if(!$('ign').checked)return;
+  const bw=Math.round(W*.28),bh=Math.round(H*.09);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)
+    if((x<bw||x>=W-bw)&&(y<bh||y>=H-bh))ign[y*W+x]=1;
+}
+
+function analyze(v,thr,minLen){
+  cx.drawImage(v,0,0,W,H);
+  const d=cx.getImageData(0,0,W,H).data;
+  for(let i=0,j=0;i<N;i++,j+=4)gr[i]=d[j]*.3+d[j+1]*.59+d[j+2]*.11;
+  if(!bg){bg=Float32Array.from(gr);return null}
+  let n=0;
+  for(let i=0;i<N;i++){const k=(gr[i]-bg[i]>thr&&!ign[i])?1:0;m[i]=k;n+=k}
+  if(n>N*.02){bg.set(gr);return null}
+  for(let i=0;i<N;i++)bg[i]+=(gr[i]-bg[i])*.04;
+  if(n<6||n>4000)return null;
+  let cn=0,sx=0,sy=0,sxx=0,syy=0,sxy=0,x0=W,y0=H,x1=0,y1=0;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    const i=y*W+x;
+    if(m[i]&&m[i-1]+m[i+1]+m[i-W]+m[i+W]+m[i-W-1]+m[i-W+1]+m[i+W-1]+m[i+W+1]>=2){
+      cn++;sx+=x;sy+=y;sxx+=x*x;syy+=y*y;sxy+=x*y;
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+    }
+  }
+  if(cn<6)return null;
+  const mx=sx/cn,my=sy/cn,a=sxx/cn-mx*mx,b=syy/cn-my*my,cxy=sxy/cn-mx*my;
+  const tr=a+b,df=Math.sqrt(((a-b)/2)**2+cxy*cxy),l1=tr/2+df,l2=tr/2-df;
+  const len=Math.sqrt(12*l1);
+  if(len>=minLen&&l2/l1<.15)return{cnt:cn,len,x0,y0,x1,y1};
+  return null;
+}
+
+function thumb(r){
+  const x=tc.getContext('2d');
+  x.drawImage(cv,0,0);
+  x.strokeStyle='#ffb454';x.lineWidth=2;
+  x.strokeRect(r.x0-10,r.y0-10,r.x1-r.x0+20,r.y1-r.y0+20);
+  return tc.toDataURL('image/jpeg',.8);
+}
+
+function scanClip(c){
+  return new Promise(resolve=>{
+    const v=document.createElement('video');
+    v.muted=true;v.playsInline=true;v.preload='auto';
+    v.style.cssText='position:fixed;left:0;top:0;width:4px;height:4px;opacity:.02;pointer-events:none';
+    document.body.appendChild(v);
+    const url=URL.createObjectURL(c.f);
+    const thr=+$('thr').value,minLen=+$('len').value,maxDur=+$('dur').value,speed=+$('spd').value;
+    let ended=false,ev=null,last=Date.now();
+    const dog=setInterval(()=>{if(Date.now()-last>10000)fin()},2000);
+
+    function closeEv(){
+      if(!ev)return;
+      const d=ev.last-ev.first+.07;
+      if(d>maxDur)ignored++;
+      else addCand({when:c.t!==null?fmt(c.t+ev.first):c.path+' @ '+ev.first.toFixed(1)+'s',dur:d,len:ev.len,thumb:ev.thumb,file:c.f,mt:ev.first});
+      ev=null;
+    }
+    function fin(){
+      if(ended)return;ended=true;
+      clearInterval(dog);closeEv();
+      v.pause();v.removeAttribute('src');v.load();v.remove();URL.revokeObjectURL(url);
+      resolve();
+    }
+    function onF(now,meta){
+      if(ended)return;
+      last=Date.now();
+      if(stopFlag){fin();return}
+      const t=meta.mediaTime;
+      if(ev&&t-ev.last>.5)closeEv();
+      const r=analyze(v,thr,minLen);
+      if(r){
+        if(!ev)ev={first:t,last:t,peak:0};
+        ev.last=t;
+        if(r.cnt>ev.peak){ev.peak=r.cnt;ev.len=r.len;ev.thumb=thumb(r)}
+      }
+      v.requestVideoFrameCallback(onF);
+    }
+    v.addEventListener('loadeddata',()=>{v.playbackRate=speed;v.requestVideoFrameCallback(onF);v.play().catch(fin)});
+    v.addEventListener('ended',fin);
+    v.addEventListener('error',fin);
+    v.src=url;
+  });
+}
+
+function addCand(o){
+  cands.push(o);
+  const d=document.createElement('div');d.className='card';
+  const img=document.createElement('img');img.src=o.thumb;img.alt='Candidate frame';
+  const info=document.createElement('div');
+  const b=document.createElement('b');b.textContent=o.when;
+  const s=document.createElement('span');s.textContent=o.dur.toFixed(2)+' s, streak about '+Math.round(o.len)+' px';
+  const btn=document.createElement('button');btn.className='alt';btn.textContent='Watch clip';btn.onclick=()=>play(o);
+  info.append(b,s,btn);d.append(img,info);
+  $('cards').appendChild(d);
+  counts();
+}
+function counts(){
+  $('count').textContent=cands.length+' candidates. '+ignored+' longer-lasting events ignored (likely planes or satellites).';
+  $('csv').disabled=!cands.length;
+}
+function play(o){
+  const v=$('pv');
+  $('pwrap').hidden=false;
+  if(v._u)URL.revokeObjectURL(v._u);
+  v._u=URL.createObjectURL(o.file);
+  v.src=v._u;
+  v.onloadedmetadata=()=>{v.currentTime=Math.max(0,o.mt-2);v.play()};
+  $('pcap').textContent='Clip containing '+o.when+' (starts 2 seconds before the streak)';
+  $('pwrap').scrollIntoView({behavior:'smooth'});
+}
+
+async function run(){
+  if(!('requestVideoFrameCallback' in HTMLVideoElement.prototype)){
+    $('stat').textContent='This browser is too old for scanning. Please use a current Chrome, Edge or Safari.';return;
+  }
+  const list=pick();
+  if(!list.length){$('stat').textContent='No clips fall inside that time range.';return}
+  cands=[];ignored=0;bg=null;stopFlag=false;
+  $('cards').innerHTML='';counts();buildIgnore();
+  $('go').disabled=true;$('stop').disabled=false;
+  $('prog').max=list.length;
+  for(let i=0;i<list.length&&!stopFlag;i++){
+    $('prog').value=i;
+    $('stat').textContent='Scanning clip '+(i+1)+' of '+list.length+(list[i].t!==null?' ('+fmt(list[i].t).slice(0,5)+')':'')+'...';
+    await scanClip(list[i]);
+  }
+  $('prog').value=stopFlag?$('prog').value:list.length;
+  $('stat').textContent=(stopFlag?'Stopped. ':'Done. ')+cands.length+' candidates found.';
+  $('go').disabled=false;$('stop').disabled=true;
+}
+
+$('go').onclick=run;
+$('stop').onclick=()=>{stopFlag=true};
+$('thr').oninput=e=>{$('thrv').textContent=e.target.value};
+$('pick').onchange=e=>load(e.target.files);
+$('csv').onclick=()=>{
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const rows=['time,duration_s,streak_px'].concat(cands.map(o=>[q(o.when),o.dur.toFixed(2),Math.round(o.len)].join(',')));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
+  a.download='meteor-candidates.csv';a.click();
+};
+
+// drag and drop of a folder
+const dz=$('drop');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',async e=>{
+  e.preventDefault();dz.classList.remove('over');
+  const out=[];
+  async function walk(en,path){
+    if(en.isFile){
+      const f=await new Promise(r=>en.file(r));
+      Object.defineProperty(f,'webkitRelativePath',{value:path+f.name});
+      out.push(f);
+    }else if(en.isDirectory){
+      const rd=en.createReader();
+      let batch;
+      do{batch=await new Promise(r=>rd.readEntries(r));for(const c of batch)await walk(c,path+en.name+'/')}while(batch.length);
+    }
+  }
+  for(const it of e.dataTransfer.items){const en=it.webkitGetAsEntry&&it.webkitGetAsEntry();if(en)await walk(en,'')}
+  load(out);
+});
+</script>
+</body>
+</html>
