@@ -17,12 +17,13 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:10px;
 .drop input{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
-input[type=time],input[type=number],select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+input[type=number],select{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
 input[type=range]{width:100%;accent-color:var(--ac)}
+input[type=checkbox]{accent-color:var(--ac);width:18px;height:18px}
 button{background:var(--ac);color:#1a1200;border:0;border-radius:6px;padding:10px 18px;font:600 15px system-ui;cursor:pointer}
 button.alt{background:transparent;color:var(--tx);border:1px solid var(--line)}
 button:disabled{opacity:.4;cursor:default}
-button:focus-visible,input:focus-visible,select:focus-visible,.drop:focus-within{outline:2px solid var(--ac);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,.drop:focus-within,a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
 progress{width:100%;height:10px;accent-color:var(--ac)}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
@@ -33,25 +34,25 @@ progress{width:100%;height:10px;accent-color:var(--ac)}
 .card span{color:var(--mut)}
 video{width:100%;border-radius:8px;background:#000}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
+a.dl{color:var(--ac);font-weight:600}
 </style>
 </head>
 <body>
 <h1>Meteor Scanner</h1>
-<p>Finds bright, short streaks in Wyze camera clips. Everything runs in your browser; no video is uploaded anywhere. Use Chrome, Edge or Safari.</p>
+<p>Finds bright, short streaks in Wyze camera clips. Everything runs in your browser; no video is uploaded anywhere. Use Chrome, Edge or Safari, and keep this tab in front while it works.</p>
 
 <section>
-<h2>1. Choose your clips</h2>
+<h2>1. Add your clips</h2>
 <label class="drop" id="drop">
 <input type="file" id="pick" webkitdirectory multiple>
-<span id="dropmsg">Click to choose the folder with your clips, or drop it here. Wyze folders look like record/20261214/04/26.mp4</span>
+<span id="dropmsg">Drag one or more hour folders here (for example the 03 and 04 folders), or click to choose a folder. Every clip you add will be scanned.</span>
 </label>
+<div class="row"><button id="clr" class="alt" disabled>Clear clip list</button></div>
 </section>
 
 <section>
-<h2>2. Settings</h2>
+<h2>2. Settings and scan</h2>
 <div class="grid">
-<label class="f">Scan from<input type="time" id="from" value="03:30"></label>
-<label class="f">Through<input type="time" id="to" value="04:30"></label>
 <label class="f">Sensitivity threshold: <span id="thrv">30</span>
 <input type="range" id="thr" min="12" max="70" value="30"><small>Lower finds fainter streaks but adds false hits.</small></label>
 <label class="f">Minimum streak length (px)<input type="number" id="len" value="10" min="3" max="200"></label>
@@ -60,14 +61,13 @@ video{width:100%;border-radius:8px;background:#000}
 <select id="spd"><option value="1">1x (slowest, safest)</option><option value="2">2x</option><option value="4" selected>4x</option><option value="8">8x (may miss short meteors)</option></select></label>
 </div>
 <label class="chk" style="margin-top:12px"><input type="checkbox" id="ign" checked> Ignore the four corners (timestamp and logo overlays)</label>
-<p style="margin-top:10px">Tip: run it once on just the minute you know has a meteor (for example 04:26 through 04:26) to check that it gets found, then adjust sensitivity.</p>
 <div class="row">
 <button id="go" disabled>Scan clips</button>
 <button id="stop" class="alt" disabled>Stop</button>
 </div>
 <div class="row" style="flex-direction:column;align-items:stretch">
 <progress id="prog" value="0" max="1"></progress>
-<span id="stat" style="color:var(--mut);font-size:14px">Waiting for a folder.</span>
+<span id="stat" style="color:var(--mut);font-size:14px">Waiting for clips.</span>
 </div>
 </section>
 
@@ -78,19 +78,30 @@ video{width:100%;border-radius:8px;background:#000}
 </section>
 
 <section>
-<h2>3. Candidates</h2>
-<div class="row" style="margin:0 0 12px"><button id="csv" class="alt" disabled>Download CSV</button><span id="count" style="color:var(--mut);font-size:14px"></span></div>
-<div id="cards"></div>
+<h2>3. Review candidates and make a video</h2>
+<p>Use Watch clip to check each one. Tick the real meteors, then build one video from them.</p>
+<div class="row" style="margin-top:0">
+<button id="all" class="alt" disabled>Select all</button>
+<button id="none" class="alt" disabled>Clear selection</button>
+<label class="f" style="flex-direction:row;align-items:center;gap:6px">Seconds before and after
+<input type="number" id="pad" value="2" min="0.5" max="5" step="0.5" style="width:70px"></label>
+<button id="mk" disabled>Make video from 0 selected</button>
+<button id="csv" class="alt" disabled>Download CSV</button>
+</div>
+<p id="vout" style="margin-top:10px"></p>
+<span id="count" style="color:var(--mut);font-size:14px"></span>
+<div id="cards" style="margin-top:12px"></div>
 </section>
 
 <script>
 const $=id=>document.getElementById(id);
 const W=480,H=270,N=W*H;
+const HIDE='position:fixed;left:0;top:0;width:4px;height:4px;opacity:.02;pointer-events:none';
 const cv=document.createElement('canvas');cv.width=W;cv.height=H;
 const cx=cv.getContext('2d',{willReadFrequently:true});
 const tc=document.createElement('canvas');tc.width=W;tc.height=H;
-const gr=new Float32Array(N),m=new Uint8Array(N),ign=new Uint8Array(N);
-let bg=null,clips=[],cands=[],ignored=0,stopFlag=false;
+const gr=new Float32Array(N),pc=new Float32Array(N),m=new Uint8Array(N),ign=new Uint8Array(N);
+let bg=null,clips=[],cands=[],hist=[],ignored=0,stopFlag=false,building=false;
 
 const pad=n=>String(n).padStart(2,'0');
 function fmt(s){s=Math.floor(s*10)/10;const h=Math.floor(s/3600),mi=Math.floor(s%3600/60),se=s%60;return pad(h)+':'+pad(mi)+':'+(se<10?'0':'')+se.toFixed(1)}
@@ -101,29 +112,28 @@ function parse(f){
   let date=null;
   for(const s of p)if(/^\d{8}$/.test(s))date=s;
   let t=null;
-  if(mm&&date&&p.length>=2&&/^\d{2}$/.test(p[p.length-2]))t=Number(p[p.length-2])*3600+Number(mm[1])*60;
-  return{f,date,t,path:p.join('/')};
+  if(mm&&p.length>=2&&/^\d{2}$/.test(p[p.length-2]))t=Number(p[p.length-2])*3600+Number(mm[1])*60;
+  return{f,date,t,path:p.join('/'),key:p.join('/')+'|'+f.size+'|'+f.lastModified};
 }
 
-function load(list){
-  clips=[...list].filter(f=>/\.mp4$/i.test(f.name)).map(parse);
+function addFiles(list){
+  const seen=new Set(clips.map(c=>c.key));
+  for(const f of list){
+    if(!/\.mp4$/i.test(f.name))continue;
+    const c=parse(f);
+    if(!seen.has(c.key)){seen.add(c.key);clips.push(c)}
+  }
   clips.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.t??0)-(b.t??0)||a.path.localeCompare(b.path));
-  const timed=clips.length>0&&clips.every(c=>c.t!==null);
-  let msg=clips.length+' clips found.';
-  if(!clips.length)msg='No .mp4 files found in that selection.';
-  else if(timed){const d=clips[0].date;msg+=' '+d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)+', '+fmt(clips[0].t).slice(0,5)+' to '+fmt(clips[clips.length-1].t).slice(0,5)+'.'}
-  else msg+=' Could not read times from the folder names, so all clips will be scanned in name order.';
-  $('dropmsg').textContent=msg;
-  $('from').disabled=$('to').disabled=!timed;
-  $('go').disabled=!clips.length;
-  $('stat').textContent=clips.length?'Ready.':'Waiting for a folder.';
+  summary();
 }
-
-function pick(){
-  if(!clips.every(c=>c.t!==null))return clips;
-  const [fh,fm]=$('from').value.split(':').map(Number),[th,tm]=$('to').value.split(':').map(Number);
-  const a=fh*3600+fm*60,b=th*3600+tm*60;
-  return clips.filter(c=>c.t>=a&&c.t<=b);
+function summary(){
+  let msg=clips.length+' clips loaded.';
+  if(!clips.length)msg='No .mp4 files found. Drag in the hour folders from your Wyze SD card.';
+  else if(clips.every(c=>c.t!==null))msg+=' Covering '+fmt(clips[0].t).slice(0,5)+' to '+fmt(clips[clips.length-1].t+60).slice(0,5)+'. Drop more folders to add them.';
+  else msg+=' Could not read times from the folder names, so clips are labeled by file name.';
+  $('dropmsg').textContent=msg;
+  $('go').disabled=!clips.length;$('clr').disabled=!clips.length;
+  $('stat').textContent=clips.length?'Ready.':'Waiting for clips.';
 }
 
 function buildIgnore(){
@@ -138,11 +148,16 @@ function analyze(v,thr,minLen){
   cx.drawImage(v,0,0,W,H);
   const d=cx.getImageData(0,0,W,H).data;
   for(let i=0,j=0;i<N;i++,j+=4)gr[i]=d[j]*.3+d[j+1]*.59+d[j+2]*.11;
-  if(!bg){bg=Float32Array.from(gr);return null}
+  if(!bg){bg=Float32Array.from(gr);pc.fill(0);return null}
   let n=0;
-  for(let i=0;i<N;i++){const k=(gr[i]-bg[i]>thr&&!ign[i])?1:0;m[i]=k;n+=k}
-  if(n>N*.02){bg.set(gr);return null}
-  for(let i=0;i<N;i++)bg[i]+=(gr[i]-bg[i])*.04;
+  for(let i=0;i<N;i++){
+    const hit=gr[i]-bg[i]>thr&&!ign[i];
+    pc[i]=pc[i]*.85+(hit?1:0);
+    const k=(hit&&pc[i]<2.5)?1:0;   // a pixel flagged for 3+ frames in a row is not a meteor
+    m[i]=k;n+=k;
+  }
+  if(n>N*.02){bg.set(gr);pc.fill(0);return null}
+  for(let i=0;i<N;i++)bg[i]+=(gr[i]-bg[i])*(pc[i]>=2.5?.3:.12);
   if(n<6||n>4000)return null;
   let cn=0,sx=0,sy=0,sxx=0,syy=0,sxy=0,x0=W,y0=H,x1=0,y1=0;
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
@@ -172,18 +187,21 @@ function scanClip(c){
   return new Promise(resolve=>{
     const v=document.createElement('video');
     v.muted=true;v.playsInline=true;v.preload='auto';
-    v.style.cssText='position:fixed;left:0;top:0;width:4px;height:4px;opacity:.02;pointer-events:none';
+    v.style.cssText=HIDE;
     document.body.appendChild(v);
     const url=URL.createObjectURL(c.f);
     const thr=+$('thr').value,minLen=+$('len').value,maxDur=+$('dur').value,speed=+$('spd').value;
     let ended=false,ev=null,last=Date.now();
     const dog=setInterval(()=>{if(Date.now()-last>10000)fin()},2000);
+    const base=c.t!==null?c.t:c.idx*60;
 
     function closeEv(){
       if(!ev)return;
-      const d=ev.last-ev.first+.07;
-      if(d>maxDur)ignored++;
-      else addCand({when:c.t!==null?fmt(c.t+ev.first):c.path+' @ '+ev.first.toFixed(1)+'s',dur:d,len:ev.len,thumb:ev.thumb,file:c.f,mt:ev.first});
+      const d=ev.last-ev.first+.07,tt=base+ev.first;
+      const near=hist.filter(h=>Math.hypot(h.x-ev.x,h.y-ev.y)<30&&Math.abs(h.t-tt)<180).length;
+      hist.push({x:ev.x,y:ev.y,t:tt});
+      if(d>maxDur||near>=2)ignored++;
+      else addCand({when:c.t!==null?fmt(c.t+ev.first):c.path+' @ '+ev.first.toFixed(1)+'s',dur:d,len:ev.len,thumb:ev.thumb,file:c.f,mt:ev.first,sel:false});
       ev=null;
     }
     function fin(){
@@ -202,7 +220,7 @@ function scanClip(c){
       if(r){
         if(!ev)ev={first:t,last:t,peak:0};
         ev.last=t;
-        if(r.cnt>ev.peak){ev.peak=r.cnt;ev.len=r.len;ev.thumb=thumb(r)}
+        if(r.cnt>ev.peak){ev.peak=r.cnt;ev.len=r.len;ev.thumb=thumb(r);ev.x=(r.x0+r.x1)/2;ev.y=(r.y0+r.y1)/2}
       }
       v.requestVideoFrameCallback(onF);
     }
@@ -221,13 +239,23 @@ function addCand(o){
   const b=document.createElement('b');b.textContent=o.when;
   const s=document.createElement('span');s.textContent=o.dur.toFixed(2)+' s, streak about '+Math.round(o.len)+' px';
   const btn=document.createElement('button');btn.className='alt';btn.textContent='Watch clip';btn.onclick=()=>play(o);
-  info.append(b,s,btn);d.append(img,info);
+  const lab=document.createElement('label');lab.className='chk';
+  const cb=document.createElement('input');cb.type='checkbox';cb.onchange=()=>{o.sel=cb.checked;selCount()};
+  o.cb=cb;
+  lab.append(cb,'This is a meteor: include in video');
+  info.append(b,s,btn,lab);d.append(img,info);
   $('cards').appendChild(d);
   counts();
 }
+function selCount(){
+  const n=cands.filter(o=>o.sel).length;
+  $('mk').textContent='Make video from '+n+' selected';
+  $('mk').disabled=!n||building;
+}
 function counts(){
-  $('count').textContent=cands.length+' candidates. '+ignored+' longer-lasting events ignored (likely planes or satellites).';
-  $('csv').disabled=!cands.length;
+  $('count').textContent=cands.length+' candidates. '+ignored+' events ignored (long-lasting or repeating in the same spot, like clouds, planes, lights).';
+  $('csv').disabled=!cands.length;$('all').disabled=!cands.length;$('none').disabled=!cands.length;
+  selCount();
 }
 function play(o){
   const v=$('pv');
@@ -244,40 +272,114 @@ async function run(){
   if(!('requestVideoFrameCallback' in HTMLVideoElement.prototype)){
     $('stat').textContent='This browser is too old for scanning. Please use a current Chrome, Edge or Safari.';return;
   }
-  const list=pick();
-  if(!list.length){$('stat').textContent='No clips fall inside that time range.';return}
-  cands=[];ignored=0;bg=null;stopFlag=false;
+  const list=clips;
+  if(!list.length)return;
+  cands=[];hist=[];ignored=0;bg=null;stopFlag=false;
   $('cards').innerHTML='';counts();buildIgnore();
   $('go').disabled=true;$('stop').disabled=false;
   $('prog').max=list.length;
   for(let i=0;i<list.length&&!stopFlag;i++){
+    list[i].idx=i;
     $('prog').value=i;
     $('stat').textContent='Scanning clip '+(i+1)+' of '+list.length+(list[i].t!==null?' ('+fmt(list[i].t).slice(0,5)+')':'')+'...';
     await scanClip(list[i]);
   }
-  $('prog').value=stopFlag?$('prog').value:list.length;
+  if(!stopFlag)$('prog').value=list.length;
   $('stat').textContent=(stopFlag?'Stopped. ':'Done. ')+cands.length+' candidates found.';
   $('go').disabled=false;$('stop').disabled=true;
 }
 
+// ---- build one video from the selected meteors ----
+function openVid(f){
+  return new Promise((res,rej)=>{
+    const v=document.createElement('video');
+    v.muted=true;v.playsInline=true;v.preload='auto';v.style.cssText=HIDE;
+    document.body.appendChild(v);
+    v.src=URL.createObjectURL(f);
+    v.onloadedmetadata=()=>res(v);
+    v.onerror=()=>rej(new Error('Cannot read clip'));
+  });
+}
+function closeVid(v){const u=v.src;v.pause();v.removeAttribute('src');v.load();v.remove();URL.revokeObjectURL(u)}
+
+async function segment(o,ctx,w,h,pre){
+  const v=await openVid(o.file);
+  const t0=Math.max(0,o.mt-pre),end=o.mt+o.dur+pre;
+  if(t0>.05)await new Promise(r=>{v.onseeked=r;v.currentTime=t0});
+  await new Promise(r=>{
+    let fin=false;
+    const done=()=>{if(!fin){fin=true;v.pause();r()}};
+    const draw=()=>{ctx.drawImage(v,0,0,w,h);if(v.ended||v.currentTime>=end)done();else v.requestVideoFrameCallback(draw)};
+    v.onended=done;
+    setTimeout(done,(end-t0)*1000+8000);
+    v.requestVideoFrameCallback(draw);
+    v.play().catch(done);
+  });
+  closeVid(v);
+}
+
+async function makeVideo(){
+  const sel=cands.filter(o=>o.sel);
+  if(!sel.length)return;
+  const mime=window.MediaRecorder?['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)):null;
+  if(!mime){$('vout').textContent='This browser cannot record video. Please use current Chrome or Edge.';return}
+  building=true;selCount();
+  const pre=+$('pad').value;
+  $('vout').textContent='Preparing video...';
+  try{
+    const probe=await openVid(sel[0].file);
+    const sc=Math.min(1,1280/probe.videoWidth);
+    const w=Math.round(probe.videoWidth*sc),h=Math.round(probe.videoHeight*sc);
+    closeVid(probe);
+    const out=document.createElement('canvas');out.width=w;out.height=h;
+    const ctx=out.getContext('2d');
+    ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+    const rec=new MediaRecorder(out.captureStream(30),{mimeType:mime,videoBitsPerSecond:6e6});
+    const chunks=[];
+    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    const stopped=new Promise(r=>rec.onstop=r);
+    rec.start(500);
+    for(let i=0;i<sel.length;i++){
+      $('vout').textContent='Building video: meteor '+(i+1)+' of '+sel.length+' (keep this tab in front)...';
+      await segment(sel[i],ctx,w,h,pre);
+    }
+    rec.stop();await stopped;
+    const type=mime.split(';')[0],ext=type==='video/mp4'?'mp4':'webm';
+    const url=URL.createObjectURL(new Blob(chunks,{type}));
+    const a=document.createElement('a');
+    a.className='dl';a.href=url;a.download='meteors.'+ext;
+    a.textContent='Download meteors.'+ext+' ('+(chunks.reduce((s,c)=>s+c.size,0)/1048576).toFixed(1)+' MB)';
+    $('vout').textContent='';$('vout').appendChild(a);
+    const v=$('pv');v.onloadedmetadata=null;v.src=url;
+    $('pwrap').hidden=false;$('pcap').textContent='Your combined meteor video';
+    $('pwrap').scrollIntoView({behavior:'smooth'});
+  }catch(e){$('vout').textContent='Could not build the video: '+e.message}
+  building=false;selCount();
+}
+
 $('go').onclick=run;
 $('stop').onclick=()=>{stopFlag=true};
+$('mk').onclick=makeVideo;
 $('thr').oninput=e=>{$('thrv').textContent=e.target.value};
-$('pick').onchange=e=>load(e.target.files);
+$('pick').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+$('clr').onclick=()=>{clips=[];summary()};
+$('all').onclick=()=>{cands.forEach(o=>{o.sel=true;o.cb.checked=true});selCount()};
+$('none').onclick=()=>{cands.forEach(o=>{o.sel=false;o.cb.checked=false});selCount()};
 $('csv').onclick=()=>{
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  const rows=['time,duration_s,streak_px'].concat(cands.map(o=>[q(o.when),o.dur.toFixed(2),Math.round(o.len)].join(',')));
+  const rows=['time,duration_s,streak_px,selected'].concat(cands.map(o=>[q(o.when),o.dur.toFixed(2),Math.round(o.len),o.sel?'yes':'no'].join(',')));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
   a.download='meteor-candidates.csv';a.click();
 };
 
-// drag and drop of a folder
+// drag and drop of one or more folders
 const dz=$('drop');
 dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over')});
 dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',async e=>{
   e.preventDefault();dz.classList.remove('over');
+  const entries=[...e.dataTransfer.items].map(it=>it.webkitGetAsEntry&&it.webkitGetAsEntry()).filter(Boolean);
   const out=[];
   async function walk(en,path){
     if(en.isFile){
@@ -290,8 +392,9 @@ dz.addEventListener('drop',async e=>{
       do{batch=await new Promise(r=>rd.readEntries(r));for(const c of batch)await walk(c,path+en.name+'/')}while(batch.length);
     }
   }
-  for(const it of e.dataTransfer.items){const en=it.webkitGetAsEntry&&it.webkitGetAsEntry();if(en)await walk(en,'')}
-  load(out);
+  $('dropmsg').textContent='Reading folders...';
+  for(const en of entries)await walk(en,'');
+  addFiles(out);
 });
 </script>
 </body>
