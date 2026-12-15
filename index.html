@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meteor Scanner</title>
 <style>
-:root{--bg:#0d1322;--panel:#16203a;--line:#2a3a5f;--tx:#e6ebf7;--mut:#8fa0c4;--ac:#ffb454}
+:root{--bg:#0d1322;--panel:#16203a;--line:#2a3a5f;--edge:#5f7bc4;--tx:#e6ebf7;--mut:#8fa0c4;--ac:#ffb454}
+html{background:radial-gradient(ellipse at 50% -10%,#1d2b5c 0,#0d1322 55%) fixed #0d1322}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:980px;padding:20px;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+body{margin:0 auto;max-width:980px;padding:20px;background:transparent;color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 h1{font:600 28px/1.2 Georgia,serif;margin:0 0 4px}
-h2{font:600 18px/1.3 Georgia,serif;margin:0 0 10px}
+h2{font:600 18px/1.3 Georgia,serif;margin:0 0 10px;border-left:4px solid var(--ac);padding-left:10px}
 p{margin:0 0 10px;color:var(--mut)}
-section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
-.drop{display:block;border:2px dashed var(--line);border-radius:8px;padding:22px;text-align:center;cursor:pointer;color:var(--mut)}
+section{background:var(--panel);border:2px solid var(--edge);border-radius:12px;padding:18px;margin:18px 0;box-shadow:0 0 0 1px rgba(255,180,84,.10),0 8px 24px rgba(0,0,0,.4)}
+.drop{display:block;border:2px dashed var(--edge);border-radius:8px;padding:22px;text-align:center;cursor:pointer;color:var(--mut)}
 .drop.over,.drop:hover{border-color:var(--ac);color:var(--tx)}
 .drop input{display:none}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
@@ -21,13 +22,13 @@ input[type=number],select{background:var(--bg);color:var(--tx);border:1px solid 
 input[type=range]{width:100%;accent-color:var(--ac)}
 input[type=checkbox]{accent-color:var(--ac);width:18px;height:18px}
 button{background:var(--ac);color:#1a1200;border:0;border-radius:6px;padding:10px 18px;font:600 15px system-ui;cursor:pointer}
-button.alt{background:transparent;color:var(--tx);border:1px solid var(--line)}
+button.alt{background:transparent;color:var(--tx);border:1px solid var(--edge)}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible,.drop:focus-within,a:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
 progress{width:100%;height:10px;accent-color:var(--ac)}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
-.card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.card{border:2px solid var(--edge);border-radius:10px;overflow:hidden;background:var(--bg)}
 .card img{width:100%;display:block}
 .card div{padding:10px;display:flex;flex-direction:column;gap:6px;font-size:14px}
 .card b{font-size:17px;color:var(--ac)}
@@ -35,10 +36,38 @@ progress{width:100%;height:10px;accent-color:var(--ac)}
 video{width:100%;border-radius:8px;background:#000}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mut)}
 a.dl{color:var(--ac);font-weight:600}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.logo{width:64px;height:64px;flex:none;filter:drop-shadow(0 0 10px rgba(255,180,84,.35))}
+.tag{color:var(--mut);font-size:14px}
+.help{margin-left:auto}
+dialog{background:var(--panel);color:var(--tx);border:2px solid var(--edge);border-radius:12px;padding:0;max-width:640px;width:calc(100% - 32px);overflow:hidden}
+dialog::backdrop{background:rgba(5,8,18,.78)}
+.dlg{padding:20px;overflow:auto;max-height:85vh}
+.dlg h2{margin-top:0}
+.dlg h3{font:600 16px Georgia,serif;color:var(--ac);margin:18px 0 6px}
+.dlg ul,.dlg ol{margin:0 0 6px;padding-left:22px;color:var(--mut)}
+.dlg li{margin-bottom:5px}
+.dlg b{color:var(--tx)}
 </style>
 </head>
 <body>
-<h1>Meteor Scanner</h1>
+<header class="top">
+<svg class="logo" viewBox="0 0 64 64" role="img" aria-label="Meteor Scanner logo">
+<defs>
+<linearGradient id="trail" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb454" stop-opacity="0"/><stop offset="1" stop-color="#ffe2b0"/></linearGradient>
+<radialGradient id="head"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#ffd08a"/><stop offset="1" stop-color="#ffb454"/></radialGradient>
+<radialGradient id="glow"><stop offset="0" stop-color="#ffb454" stop-opacity=".55"/><stop offset="1" stop-color="#ffb454" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="1" y="1" width="62" height="62" rx="14" fill="#101a35" stroke="#5f7bc4" stroke-width="2"/>
+<g fill="#aebbe0"><circle cx="50" cy="14" r="1.3"/><circle cx="14" cy="50" r="1.1"/><circle cx="34" cy="10" r=".9"/><circle cx="55" cy="30" r=".9"/><circle cx="8" cy="28" r="1"/></g>
+<path d="M9 9 L49.5 43 L43 49.5 Z" fill="url(#trail)"/>
+<path d="M22 8 L45 32 L40 35 Z" fill="url(#trail)" opacity=".5"/>
+<circle cx="46" cy="46" r="14" fill="url(#glow)"/>
+<circle cx="46" cy="46" r="6" fill="url(#head)"/>
+</svg>
+<div><h1>Meteor Scanner</h1><div class="tag">Catch the streaks in your night sky footage</div></div>
+<button id="helpbtn" class="alt help" aria-haspopup="dialog">User guide</button>
+</header>
 <p>Finds bright, short streaks in Wyze camera clips. Everything runs in your browser; no video is uploaded anywhere. Use Chrome, Edge or Safari, and keep this tab in front while it works.</p>
 
 <section>
@@ -92,6 +121,48 @@ a.dl{color:var(--ac);font-weight:600}
 <span id="count" style="color:var(--mut);font-size:14px"></span>
 <div id="cards" style="margin-top:12px"></div>
 </section>
+
+<dialog id="help" aria-labelledby="helptitle">
+<div class="dlg">
+<h2 id="helptitle">User guide</h2>
+<p>Meteor Scanner plays through your Wyze clips, looks for short bright streaks, and lets you build one video of the real meteors. Everything runs on your computer, and no video is uploaded.</p>
+
+<h3>1. Add your clips</h3>
+<ul>
+<li>Copy the hour folders you want from the Wyze SD card to your laptop (for example <b>record / 20261214 / 04</b>).</li>
+<li>Drag one or more hour folders into the dashed box. You can drop more later, and they are added to the list. <b>Clear clip list</b> starts over.</li>
+<li>Clips are read as <b>HH / MM.mp4</b>, so a hit in folder 04, file 26, 18 seconds in shows as 04:26:18.</li>
+</ul>
+
+<h3>2. Scan</h3>
+<ul>
+<li><b>Sensitivity threshold:</b> lower finds fainter meteors but gives more false hits. Raise it if you get too many strays.</li>
+<li><b>Minimum streak length:</b> shorter streaks than this are ignored.</li>
+<li><b>Longest event to keep:</b> anything lasting longer is treated as a plane or satellite.</li>
+<li><b>Scan speed:</b> 4x is a good balance. Use 1x or 2x if you think it is missing short meteors.</li>
+<li><b>Ignore the four corners:</b> skips the timestamp and logo overlays.</li>
+<li>Keep this tab in front while it scans. Browsers slow down background tabs.</li>
+</ul>
+
+<h3>3. Review and make a video</h3>
+<ul>
+<li>Each candidate shows a frame with a box around the streak. Press <b>Watch clip</b> to see it play, starting 2 seconds early.</li>
+<li>Tick <b>This is a meteor</b> on the real ones. <b>Select all</b> and <b>Clear selection</b> save clicks.</li>
+<li>Set the seconds before and after, then press <b>Make video</b>. It records in real time, so keep the tab in front.</li>
+<li>Use the <b>Download</b> link when it finishes. MP4 works best for social media. If you get a WebM file, it may need converting first.</li>
+<li><b>Download CSV</b> saves the list of times.</li>
+</ul>
+
+<h3>Tips</h3>
+<ul>
+<li>Point the camera at open sky if you can. Rooflines, trees and lit edges cause false hits.</li>
+<li>Test on one minute that you know has a meteor to check the settings before a long scan.</li>
+<li>Use a current Chrome or Edge.</li>
+</ul>
+
+<div class="row"><button id="helpx">Close</button></div>
+</div>
+</dialog>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -357,6 +428,10 @@ async function makeVideo(){
   building=false;selCount();
 }
 
+const hd=$('help');
+$('helpbtn').onclick=()=>hd.showModal();
+$('helpx').onclick=()=>hd.close();
+hd.addEventListener('click',e=>{if(e.target===hd)hd.close()});
 $('go').onclick=run;
 $('stop').onclick=()=>{stopFlag=true};
 $('mk').onclick=makeVideo;
